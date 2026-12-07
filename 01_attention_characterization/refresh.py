@@ -4,9 +4,9 @@ from pathlib import Path
 
 HERE=Path(__file__).resolve().parent;ROOT=HERE.parent
 sys.path.insert(0,str(ROOT))
-from src.data.paths import PATCHFOOL,PAIRED_ATTENTION
+from src.prepare_data.resolve_paths import PATCHFOOL,PAIRED_ATTENTION,REGION_FLOW
 from src.provenance import sha256
-from src.cohort import validate_default_manifest
+from src.prepare_data.load_cohort import validate_default_manifest
 
 
 def main():
@@ -26,10 +26,10 @@ def main():
             if not meta.get('complete'):
                 shutil.rmtree(PAIRED_ATTENTION)
         if not PAIRED_ATTENTION.exists():
-            step('extract_attention','src/data/extract_attention.py','--device',args.device,'--output',PAIRED_ATTENTION)
+            step('extract_attention','src/prepare_data/save_attention.py','--device',args.device,'--output',PAIRED_ATTENTION)
         validate_default_manifest(json.loads((PAIRED_ATTENTION/'manifest.json').read_text()))
         state.update(stage='verify_identical_pixels');save()
-        from src.data.paired import load_images,load_paired_dataset
+        from src.prepare_data.load_pairs import load_images,load_paired_dataset
         import numpy as np
         original,source=load_images(PATCHFOOL);meta,cache=load_paired_dataset(PAIRED_ATTENTION)
         for key in ['sample_index','label','clean__images','patchfool__images','patchfool__gt_coverage']:
@@ -44,18 +44,16 @@ def main():
                 offset+=n
         state.update(verified_identical_pixels=True,source_manifest_sha256=sha256(PATCHFOOL/'manifest.json'));save()
         del source,cache
-        results=stage/'results'
+        results=stage/'result'
         if results.exists():shutil.rmtree(results)
         step('01_attention_maps','01_attention_characterization/experiments/01_attention_maps/compare_attention.py','--output',results/'01_attention_maps')
-        step('01_success_split','01_attention_characterization/experiments/01_attention_maps/patchfool_success_split.py','--output',results/'01_attention_maps/patchfool')
         step('02_layer_profiles','01_attention_characterization/experiments/02_layer_profiles/final_peak.py','--output',results/'02_layer_profiles')
         flow=stage/'region_flow'
         if flow.exists():shutil.rmtree(flow)
         step('03_extract_flow','01_attention_characterization/experiments/03_region_attention/extract_region_flow.py','--device',args.device,'--output-root',flow)
         step('03_region_attention','01_attention_characterization/experiments/03_region_attention/analyze_regions.py','--data',flow/'extracted/flow.npz','--output',results/'03_region_attention')
-        step('03_outcomes','01_attention_characterization/experiments/03_region_attention/outcome_breakdown.py','--output',results/'03_region_attention/patchfool/00_outcome_breakdown.png')
         # Publish only a complete set; remove the superseded projected results rather than mixing them.
-        previous=stage/'previous_results';target=HERE/'results'
+        previous=stage/'previous_results';target=HERE/'result'
         if previous.exists():shutil.rmtree(previous)
         if target.exists():target.rename(previous)
         try:results.rename(target)
@@ -63,10 +61,10 @@ def main():
             if previous.exists():previous.rename(target)
             raise
         if previous.exists():shutil.rmtree(previous)
-        target_flow=HERE/'experiments/03_region_attention/extracted'
+        target_flow=REGION_FLOW.parent
         if target_flow.exists():shutil.rmtree(target_flow)
         (flow/'extracted').rename(target_flow)
-        (target/'README.md').write_text('# Shared official PatchFool dataset\n\nAll 01 outputs use exactly the same stored 500-image attack as 02.\nSource: '+str(PATCHFOOL)+'\nSource manifest SHA256: '+sha256(PATCHFOOL/'manifest.json')+'\n')
+        (target/'source.json').write_text(json.dumps(dict(source=str(PATCHFOOL),source_manifest_sha256=sha256(PATCHFOOL/'manifest.json')),indent=2))
         state.update(state='COMPLETED',stage='published',finished=time.time());save()
     except BaseException as error:
         state.update(state='FAILED',error=repr(error),finished=time.time());save();raise

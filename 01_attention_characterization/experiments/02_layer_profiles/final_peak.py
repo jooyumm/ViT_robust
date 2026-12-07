@@ -5,24 +5,22 @@ clean_max 방식)은 쓰지 않는다. 레이어 그래프와 예시 그림, 중
 JSON·마크다운 결과는 생성하지 않는다. raw attention은 patch 합으로 재정규화하지 않는다.
 """
 import argparse
-import importlib
 import sys
 from pathlib import Path
 import numpy as np
 import matplotlib
 matplotlib.use('Agg')
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[2]))
-sys.path.insert(0, str(HERE.parents[1]))
-from src.data.paired import load_paired_dataset
-from src.cohort import DEFAULT_DATASET
+sys.path.insert(0, str(HERE.parent))
+from common import DEFAULT_DATASET, RESULT_DIR, classification_context, head_mean, load_data
 from src.visualization.colors import GROUP_COLORS
-plotting = importlib.import_module('experiments.02_layer_profiles.plotting')
+import plotting
 GROUPS = ('clean', 'patchfool')  # PatchFool-only research scope; LaVAN dropped
 METHOD = 'final_max'
 
 
 def extract(patch, indices):
+    """표본별로 고른 patch 위치의 레이어별 attention을 뽑는다."""
     return np.take_along_axis(patch, indices[:, None, None], axis=-1)[..., 0]
 
 
@@ -37,11 +35,13 @@ def most_divergent(series, groups):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--run',type=Path,default=DEFAULT_DATASET)
-    parser.add_argument('--output',type=Path,default=HERE.parents[1]/'results'/HERE.name)
+    parser.add_argument('--save-extra-figures',action='store_true',help='명시적으로 요청한 경우만 개별 조건 그림 저장')
+    parser.add_argument('--output',type=Path,default=RESULT_DIR/HERE.name)
     args=parser.parse_args()
     print('공통 원본·공격 500장 검증 및 읽기',flush=True)
-    manifest,data=load_paired_dataset(args.run)
-    patches={g:data[g+'__attention'].mean(axis=2).astype(np.float64)[...,1:] for g in GROUPS}
+    manifest,data=load_data(args.run)
+    context=classification_context(data)
+    patches={g:head_mean(data[g+'__attention']).astype(np.float64)[...,1:] for g in GROUPS}
     shape=patches['clean'].shape
     if shape[1]!=12 or any(v.shape!=shape for v in patches.values()):raise ValueError('동일한 12개 레이어 데이터가 필요합니다.')
     indices={g:patches[g][:,-1].argmax(1) for g in GROUPS}
@@ -54,11 +54,11 @@ def main():
     ylim_max=max(series[g][i].max()*100 for g in GROUPS for i in sample_rows)
     map_max=max(patches[g][sample_rows][:,[0,5,8,10,11]].max()*100 for g in GROUPS)
     args.output.mkdir(parents=True,exist_ok=True)
-    for group in GROUPS:
-        plotting.draw_population(series[group],args.output/f'{group}_layer.png',group,GROUP_COLORS[group],METHOD,population_ylim)
+    for group in (GROUPS if args.save_extra_figures else ()):
+        plotting.draw_population(series[group],args.output/f'{group}_layer.png',group,GROUP_COLORS[group],METHOD,population_ylim,context=context)
     plotting.draw_examples(data,manifest,patches,indices,series,selected,args.output/'examples.png',
-        GROUPS,GROUP_COLORS,METHOD,ylim_max,map_max)
-    plotting.draw_comparison(series, args.output/'comparison.png', METHOD)
+        GROUPS,GROUP_COLORS,METHOD,ylim_max,map_max,context=context)
+    plotting.draw_comparison(series, args.output/'comparison.png', METHOD,context=context)
     print('예시 원본 ID:',data['sample_index'][sample_rows].tolist(),flush=True)
     print('개별 그림과 중첩 비교 그림 저장 완료:',args.output,flush=True)
 

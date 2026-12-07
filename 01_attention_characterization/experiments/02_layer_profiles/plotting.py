@@ -1,12 +1,14 @@
-"""레이어 실험 전용 그림 구성. 공통 표시 도구는 vis에서 가져온다."""
+"""레이어 실험 전용 그림 구성. 공통 표시 도구는 src.visualization에서 가져온다."""
+from src.visualization.classification import annotate_classification
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.patches import Patch
 from src.visualization.boxes import draw_patch_box, draw_attack_region, draw_patch_grid
 from src.visualization.colors import TRACKED_PATCH_COLOR, attack_color
-from src.visualization.figs import unnormalize
+from src.visualization.figs import save_fig, unnormalize
+from common import grid_side
 
-def draw_population(values, output, group="clean", color="#2465a0", method="final_max", ylim=None):
+def draw_population(values, output, group="clean", color="#2465a0", method="final_max", ylim=None, context=None):
     """ylim을 넘기면 clean/patchfool 두 그림이 같은 y축을 공유한다(각자 따로 자동 스케일되지 않게)."""
     x = np.arange(1, values.shape[1] + 1)
     lo, q25, median, q75, hi = np.quantile(values * 100, [.05, .25, .5, .75, .95], axis=0)
@@ -22,20 +24,18 @@ def draw_population(values, output, group="clean", color="#2465a0", method="fina
         ax.set_ylim(*ylim)
     ax.grid(alpha=.15)
     ax.legend()
-    fig.savefig(output, dpi=160)
-    plt.close(fig)
+    if context is not None:annotate_classification(fig,context)
+    save_fig(fig, output, dpi=160)
 
 
-def draw_examples(data, manifest, patches, peaks, values, selected, output, groups, colors, method, ylim_max=None, map_max=None):
+def draw_examples(data, manifest, patches, peaks, values, selected, output, groups, colors, method, ylim_max=None, map_max=None, context=None):
     """selected(pick)마다 group(clean/patchfool)별로 한 행씩 묶어 공용 그림 하나에 쌓는다 --
     같은 이미지의 clean/공격 행이 바로 위아래로 붙어서 직접 비교된다. pick이 1개면 행 2개(clean/공격)만 나온다.
     ylim_max를 넘기면 모든 행이 같은 y축을 공유한다 -- 행마다 따로 스케일되면 높이를 직접 비교할 수 없기 때문이다."""
     n = values[groups[0]].shape[0]
     layers = values[groups[0]].shape[1]
     tokens = patches[groups[0]].shape[-1]
-    grid = int(np.sqrt(tokens))
-    if grid * grid != tokens:
-        raise ValueError('Example maps require a square patch grid.')
+    grid = grid_side(tokens)
     show_layers = sorted(set([0, min(5, layers - 1), min(8, layers - 1), max(0, layers - 2), layers - 1]))
     rows = [(idx, distance, rank, group) for idx, distance, rank in selected for group in groups]
     fig = plt.figure(figsize=(18, 3.2 * len(rows)), layout='constrained')
@@ -49,7 +49,7 @@ def draw_examples(data, manifest, patches, peaks, values, selected, output, grou
         ax = fig.add_subplot(gs[row, 0])
         picture = unnormalize(data[group + '__images'][idx], manifest['mean'], manifest['std'])
         ax.imshow(picture)
-        cell_h, cell_w = picture.shape[0] / grid, picture.shape[1] / grid
+        cell_w = picture.shape[1] / grid
         draw_patch_grid(ax, ppl=grid, patch_size=cell_w)
         draw_patch_box(ax, int(peak[idx]), TRACKED_PATCH_COLOR, ppl=grid, patch_size=cell_w)
         if group != 'clean':
@@ -84,15 +84,14 @@ def draw_examples(data, manifest, patches, peaks, values, selected, output, grou
     fig.legend(handles=legend_handles, loc='upper right', fontsize=8, framealpha=.9)
     fig.suptitle('Does attention to the tracked patch change under attack? Most clean-vs-attack divergent example',
                  fontsize=15, fontweight='bold')
-    fig.savefig(output, dpi=150)
-    plt.close(fig)
+    if context is not None:annotate_classification(fig,context)
+    save_fig(fig, output, dpi=150)
 
 
 
-def draw_comparison(series, output, method):
+def draw_comparison(series, output, method, context=None):
     """같은 축에서 세 조건의 중앙값과 사분위 구간 비교."""
     from src.visualization.colors import GROUP_COLORS
-    from src.visualization.figs import save_fig
     fig, ax = plt.subplots(figsize=(10, 5), layout='constrained')
     for group, values in series.items():
         x = np.arange(1, values.shape[1] + 1)
@@ -106,4 +105,5 @@ def draw_comparison(series, output, method):
     ax.set_ylim(bottom=0)
     ax.grid(alpha=.15)
     ax.legend()
+    if context is not None:annotate_classification(fig,context)
     save_fig(fig, output)

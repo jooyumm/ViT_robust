@@ -4,8 +4,9 @@ import sys
 from pathlib import Path
 import numpy as np
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-from region_metrics import RUNS
+sys.path.insert(0, str(HERE.parent))
+from common import RESULT_DIR, classification_context, grid_side, load_data
+from src.prepare_data.resolve_paths import REGION_FLOW
 from flow_io import open_flows
 
 def tick_positions(n_regions, max_ticks=8):
@@ -13,7 +14,7 @@ def tick_positions(n_regions, max_ticks=8):
     step = max(1, -(-n_regions // max_ticks))
     return list(range(0, n_regions, step))
 
-def heatmap(flow_clean, flow_attack, attack, path, area, n_regions):
+def heatmap(flow_clean, flow_attack, attack, path, area, n_regions, context):
     """이미지·헤드 평균 흐름과 공격−clean의 원래 값 차이를 표시한다."""
     import matplotlib.pyplot as plt
     from src.visualization.figs import save_fig
@@ -38,23 +39,11 @@ def heatmap(flow_clean, flow_attack, attack, path, area, n_regions):
         cb_label = 'Raw probability mass' if row < 2 else 'Difference (separate scale)'
         fig.colorbar(im, ax=axes[row].tolist(), shrink=0.7, label=cb_label)
     fig.suptitle(f'Region attention, averaged over {len(flow_clean)} images (clean vs {attack})', fontsize=13, fontweight='bold')
+    from src.visualization.classification import annotate_classification
+    annotate_classification(fig,context)
     save_fig(fig, path)
 
-def get_example(group, index):
-    """RUNS에서 index번째 이미지를 원본 npz 청크에서 찾아 image/GT coverage/manifest를 반환."""
-    import json
-    run = RUNS[0]
-    meta = json.loads((run / 'manifest.json').read_text())
-    offset = 0
-    for chunk in meta['chunks']:
-        if offset <= index < offset + chunk['n']:
-            with np.load(run / chunk['path'], allow_pickle=False) as z:
-                j = index - offset
-                return (z[group + '__images'][j], None if group == 'clean' else z[group + '__gt_coverage'][j], meta)
-        offset += chunk['n']
-    raise IndexError(index)
-
-def examples(attack, metrics_a, clean_metrics, area, outcome, folder, n_regions, block, per_category=1):
+def examples(attack, metrics_a, clean_metrics, area, outcome, folder, n_regions, block, images, per_category=1, context=None):
     """성공/실패/원본 오답 사례의 이미지, incoming 및 CLS 흐름을 표시한다."""
     import matplotlib.pyplot as plt
     import matplotlib.patheffects as pe
@@ -68,7 +57,7 @@ def examples(attack, metrics_a, clean_metrics, area, outcome, folder, n_regions,
     ticks = tick_positions(n_regions)
     tick_labels = [labels[i] for i in ticks]
     regionpix = block * 16
-    side = round(n_regions ** 0.5)
+    side = grid_side(n_regions)
     # 오른쪽 열(CLS line chart) y축을 6개 패널 전부 동일하게 고정하기 위해 먼저 전체 범위를 구한다.
     cls_values = [source['cls'][i].mean(1) for (i, _) in picks for source in (clean_metrics, metrics_a)]
     cls_ymin, cls_ymax = min(v.min() for v in cls_values), max(v.max() for v in cls_values)
@@ -76,12 +65,13 @@ def examples(attack, metrics_a, clean_metrics, area, outcome, folder, n_regions,
     cls_ylim = (cls_ymin - pad, cls_ymax + pad)
     (fig, axes) = plt.subplots(2 * len(picks), 3, figsize=(13, 4 * 2 * len(picks)), squeeze=False, layout='constrained')
     for (pair, (i, label)) in enumerate(picks):
-        (atk_img, cov, meta) = get_example(attack, i)
-        (clean_img, _, _) = get_example('clean', i)
+        manifest, data = images
+        (atk_img, cov) = (data[attack + '__images'][i], data[attack + '__gt_coverage'][i])
+        clean_img = data['clean__images'][i]
         for (sub, (image, cov_i, source, name)) in enumerate([(clean_img, None, clean_metrics, 'Clean'), (atk_img, cov, metrics_a, attack)]):
             row = 2 * pair + sub
             ax = axes[row, 0]
-            ax.imshow(unnormalize(image, meta['mean'], meta['std']))
+            ax.imshow(unnormalize(image, manifest['mean'], manifest['std']))
             for k in range(regionpix, 224, regionpix):
                 ax.axhline(k - 0.5, color='white', lw=0.6, alpha=0.7)
                 ax.axvline(k - 0.5, color='white', lw=0.6, alpha=0.7)
@@ -112,27 +102,32 @@ def examples(attack, metrics_a, clean_metrics, area, outcome, folder, n_regions,
             ax.set(title='Separate CLS-query incoming', xlabel='Layer', ylabel='Raw probability mass', ylim=cls_ylim)
             ax.legend(fontsize=7)
     fig.suptitle('How much does each region attend to others? Clean vs Attacked', fontsize=15, fontweight='bold')
-    save_fig(fig, folder / '01_summary_examples.png')
+    from src.visualization.classification import annotate_classification
+    annotate_classification(fig,context)
+    save_fig(fig, folder / 'summary_examples.png')
 
 def run_analysis(data, output):
     """2×2 영역의 attention만 시각화한다."""
     output = Path(output)
     if output.exists():
         raise FileExistsError('결과 덮어쓰기 금지: ' + str(output))
+    manifest, paired = load_data()
+    context = classification_context(paired)
     with open_flows(data) as d:
+        np.testing.assert_array_equal(d['sample_index'], paired['sample_index'])
         summaries = {g: dict(incoming=d[g + '__flow'].mean(-2), cls=d[g + '__cls_flow'])
                      for g in ('clean', 'patchfool')}
-        folder = output / 'patchfool'
+        folder = output
         heatmap(d['clean__flow'], d['patchfool__flow'], 'patchfool',
-                folder / '02_layer_flow_heatmaps.png', d['patchfool__attack_area'], 4)
+                folder / 'layer_flow_heatmaps.png', d['patchfool__attack_area'], 4,context)
         examples('patchfool', summaries['patchfool'], summaries['clean'],
-                 d['patchfool__attack_area'], d['patchfool__outcome'], folder, 4, 7)
+                 d['patchfool__attack_area'], d['patchfool__outcome'], folder, 4, 7, (manifest, paired), context=context)
     print('완료:', output, flush=True)
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--data', type=Path, default=HERE / 'extracted/flow.npz')
-    parser.add_argument('--output', type=Path, default=HERE.parents[1] / 'results/03_region_attention')
+    parser.add_argument('--data', type=Path, default=REGION_FLOW)
+    parser.add_argument('--output', type=Path, default=RESULT_DIR / HERE.name)
     args = parser.parse_args()
     run_analysis(args.data, args.output)
 

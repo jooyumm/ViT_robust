@@ -1,0 +1,102 @@
+{
+  "source_run": "/home/jooyumm/ViT_robust/data/attention/p16_patchfool_official",
+  "units": "percentage points",
+  "statistic": "median over clean-correct samples",
+  "attacks": {
+    "patchfool": {
+      "attack_success": 259,
+      "attack_fail": 160,
+      "flagged_blocks": [
+        8,
+        11,
+        12
+      ],
+      "layers": [
+        {
+          "block": 1,
+          "tv_median": 0.19703391194343567,
+          "gt_delta_success": -0.18695881962776184,
+          "gt_delta_fail": -0.20599497854709625,
+          "flagged": false
+        },
+        {
+          "block": 2,
+          "tv_median": 0.19875702261924744,
+          "gt_delta_success": 0.0911993458867073,
+          "gt_delta_fail": 0.08592484891414642,
+          "flagged": false
+        },
+        {
+          "block": 3,
+          "tv_median": 0.2635905146598816,
+          "gt_delta_success": 0.18560974299907684,
+          "gt_delta_fail": 0.21046823263168335,
+          "flagged": false
+        },
+        {
+          "block": 4,
+          "tv_median": 0.4883500635623932,
+          "gt_delta_success": 0.2641310691833496,
+          "gt_delta_fail": 0.2506794035434723,
+          "flagged": false
+        },
+        {
+          "block": 5,
+          "tv_median": 0.8067017197608948,
+          "gt_delta_success": 0.0713251531124115,
+          "gt_delta_fail": 0.14875544607639313,
+          "flagged": false
+        },
+        {
+          "block": 6,
+          "tv_median": 2.708261489868164,
+          "gt_delta_success": -1.411238431930542,
+          "gt_delta_fail": -1.5372278690338135,
+          "flagged": false
+        },
+        {
+          "block": 7,
+          "tv_median": 6.832126617431641,
+          "gt_delta_success": -5.022328853607178,
+          "gt_delta_fail": -5.3716721534729,
+          "flagged": false
+        },
+        {
+          "block": 8,
+          "tv_median": 14.686807632446289,
+          "gt_delta_success": -11.804849624633789,
+          "gt_delta_fail": -12.691444396972656,
+          "flagged": true
+        },
+        {
+          "block": 9,
+          "tv_median": 20.12723159790039,
+          "gt_delta_success": -15.78416633605957,
+          "gt_delta_fail": -17.225526809692383,
+          "flagged": false
+        },
+        {
+          "block": 10,
+          "tv_median": 15.301924705505371,
+          "gt_delta_success": -7.385467052459717,
+          "gt_delta_fail": -9.556116104125977,
+          "flagged": false
+        },
+        {
+          "block": 11,
+          "tv_median": 17.02686309814453,
+          "gt_delta_success": 8.897770881652832,
+          "gt_delta_fail": 4.01470422744751,
+          "flagged": true
+        },
+        {
+          "block": 12,
+          "tv_median": 20.81564712524414,
+          "gt_delta_success": 5.672029972076416,
+          "gt_delta_fail": 6.059471607208252,
+          "flagged": true
+        }
+      ]
+    }
+  }
+}

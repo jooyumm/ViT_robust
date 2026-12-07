@@ -1,11 +1,12 @@
-"""Attention comparison metrics, shared by the map experiments."""
+"""01 attention map 지표: clean/공격 attention 차이(TV, GT Δ, CLS Δ)."""
 import numpy as np
+from common import head_mean
 MASS_ATOL = 1e-4
 
 def compute_metrics(clean_heads, attacked_heads, coverage):
     """헤드 평균 raw 분포로 같은 위치의 차이를 계산한다. CLS는 재정규화하지 않는다."""
-    clean = clean_heads.mean(axis=2)
-    attacked = attacked_heads.mean(axis=2)
+    clean = head_mean(clean_heads)
+    attacked = head_mean(attacked_heads)
     delta = attacked - clean
     support = coverage > 0
     attacked_delta = (delta[..., 1:] * support[:, None]).sum(-1)

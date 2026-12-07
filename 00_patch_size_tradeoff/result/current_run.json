@@ -1,0 +1,19 @@
+{
+  "state": "COMPLETED",
+  "n": 2000,
+  "seeds": [
+    42,
+    123,
+    2024
+  ],
+  "conditions": 10,
+  "records": 30,
+  "run_root": "/home/jooyumm/ViT_robust/data/experiment_runs/topic00_confirmed_test_20261109",
+  "figures": [
+    "00_ca.png",
+    "01_baseline.png",
+    "02_lavan_fixedloc.png",
+    "03_patchfool_areamatch.png",
+    "04_patchfool_randsel.png"
+  ]
+}
